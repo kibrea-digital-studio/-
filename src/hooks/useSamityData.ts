@@ -443,7 +443,11 @@ export function useSamityData() {
       return { user: result.user, accessToken: token };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (!msg.includes('popup-closed-by-user')) {
+      if (msg.includes('unauthorized-domain')) {
+        setAuthError(
+          `এই ডোমেইন (${window.location.hostname}) Firebase Authorized Domains-এ যুক্ত নেই। Firebase Console -> Authentication -> Settings -> Authorized domains-এ এটি যোগ করুন।`,
+        );
+      } else if (!msg.includes('popup-closed-by-user')) {
         setAuthError('Google সাইন-ইন সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
       return null;
@@ -466,7 +470,11 @@ export function useSamityData() {
       return { user: result.user, accessToken: token };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (!msg.includes('popup-closed-by-user')) {
+      if (msg.includes('unauthorized-domain')) {
+        setAuthError(
+          `এই ডোমেইন (${window.location.hostname}) Firebase Authorized Domains-এ যুক্ত নেই।`,
+        );
+      } else if (!msg.includes('popup-closed-by-user')) {
         setAuthError('Google Sheets অনুমোদন সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
       return null;
