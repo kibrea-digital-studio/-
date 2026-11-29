@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>বন্ধু সমবায় সমিতি</title>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Hind Siliguri', 'Segoe UI', sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 50%, #ecfdf5 100%);
+      color: #0f172a;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .topbar {
+      background: linear-gradient(90deg, #1e1b4b 0%, #0f172a 50%, #064e3b 100%);
+      color: #fff;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .topbar h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .top-tabs { display: flex; gap: 8px; }
+    .tab-pill {
+      padding: 7px 14px; border: none; border-radius: 8px;
+      font-size: 13px; font-weight: 600; cursor: pointer; color: #fff;
+    }
+    .tab-member { background: #059669; }
+    .tab-admin { background: #4338ca; }
+    .tab-logout { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.25); display: none; }
+    .wrap { max-width: 1120px; margin: 14px auto; padding: 0 16px; }
+    .notice-bar {
+      background: #fffbeb; border: 1px solid #fcd34d; color: #78350f;
+      border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600; margin-bottom: 12px;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .kpi { border-radius: 12px; padding: 12px 14px; border: 1px solid #e2e8f0; }
+    .kpi span { display: block; font-size: 12px; font-weight: 600; color: #475569; }
+    .kpi strong { display: block; margin-top: 4px; font-size: 20px; }
+    .kpi-rose { background: #fff1f2; border-color: #fecdd3; }
+    .kpi-rose strong { color: #e11d48; }
+    .kpi-emerald { background: #ecfdf5; border-color: #a7f3d0; }
+    .kpi-emerald strong { color: #059669; }
+    .kpi-indigo { background: #eef2ff; border-color: #c7d2fe; }
+    .kpi-indigo strong { color: #4338ca; }
+    .kpi-teal { background: #f0fdfa; border-color: #99f6e4; }
+    .kpi-teal strong { color: #0f766e; }
+    .table-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+    .table-bar {
+      padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+    .table-bar h2 { margin: 0; font-size: 14px; }
+    .btn-sm {
+      padding: 6px 12px; border: none; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-csv { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+    .btn-save { background: #059669; color: #fff; }
+    .btn-indigo { background: #4338ca; color: #fff; }
+    .btn-teal { background: #0f766e; color: #fff; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    thead th {
+      background: linear-gradient(90deg, #1e1b4b, #0f172a, #064e3b);
+      color: #fff; padding: 9px 12px; font-weight: 600; text-align: right; white-space: nowrap;
+    }
+    thead th:nth-child(1), thead th:nth-child(4) { text-align: center; }
+    thead th:nth-child(2) { text-align: left; }
+    tbody td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; text-align: right; white-space: nowrap; }
+    tbody td:nth-child(1), tbody td:nth-child(4) { text-align: center; }
+    tbody td:nth-child(2) { text-align: left; font-weight: 600; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tfoot td { background: #ecfdf5; border-top: 1px solid #a7f3d0; padding: 9px 12px; font-weight: 700; text-align: right; }
+    tfoot td:nth-child(1), tfoot td:nth-child(4) { text-align: center; }
+    tfoot td:nth-child(2) { text-align: left; }
+    .admin-box { background: #fff; border: 1px solid #c7d2fe; border-radius: 12px; padding: 14px; display: none; margin-bottom: 12px; }
+    .admin-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end; margin-bottom: 10px; }
+    .admin-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; margin-bottom: 10px; }
+    label { display: block; font-size: 11px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+    input, select { width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card { background: #fff; border-radius: 14px; max-width: 380px; width: 100%; overflow: hidden; }
+    .modal-head { background: #1e1b4b; color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 16px; }
+    @media (max-width: 820px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .admin-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>বন্ধু সমবায় সমিতি</h1>
+    <div class="top-tabs">
+      <button class="tab-pill tab-member" id="btnMemberTab" onclick="openAuth('user')">সদস্যগণ</button>
+      <button class="tab-pill tab-admin" id="btnAdminTab" onclick="openAuth('admin')">অ্যাডমিন লগইন</button>
+      <button class="tab-pill tab-logout" id="btnLogout" onclick="logout()">লগআউট</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="notice-bar" id="dashNotice"></div>
+    <div class="kpi-grid" id="summaryCards"></div>
+
+    <div class="table-card">
+      <div class="table-bar">
+        <h2 id="tableTitle">সদস্যদের সঞ্চয় ও বকেয়ার সংক্ষিপ্ত হিসাব</h2>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-sm btn-csv" onclick="exportCsv()">CSV ডাউনলোড</button>
+          <button class="btn-sm btn-csv" onclick="window.print()">প্রিন্ট</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>সিরিয়াল</th>
+              <th>সদস্যের নাম</th>
+              <th>পূর্বের বকেয়া (৳)</th>
+              <th>সঞ্চয় মাস</th>
+              <th>চলতি বছরের সঞ্চয় (৳)</th>
+              <th>পূর্বের জমা (৳)</th>
+              <th>সর্বমোট জমা (৳)</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+          <tfoot id="tableFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="admin-box" id="adminControls">
+      <h3 style="margin:0 0 10px; font-size:14px; color:#4338ca;">অ্যাডমিন প্যানেল — সঞ্চয় যোগ, হার বৃদ্ধি, নোটিশ এডিট ও বার্ষিক সমাপনী</h3>
+      <div class="admin-grid">
+        <div>
+          <label>সদস্য নির্বাচন</label>
+          <select id="editMemberSelect" onchange="loadMemberDataForEdit()"></select>
+        </div>
+        <div>
+          <label>পূর্বের বকেয়া (৳)</label>
+          <input type="number" id="editDue">
+        </div>
+        <div>
+          <label>সঞ্চয় মাস</label>
+          <input type="number" id="editMonths">
+        </div>
+        <div>
+          <label>চলতি বছরের সঞ্চয় (৳)</label>
+          <input type="number" id="editSavings">
+        </div>
+        <div>
+          <button class="btn-sm btn-save" style="width:100%; padding:9px;" onclick="saveMemberData()">সংরক্ষণ করুন</button>
+        </div>
+      </div>
+
+      <div class="admin-row">
+        <span style="font-size:12px; font-weight:700; color:#065f46;">মাস ও টাকা সমন্বিত সঞ্চয় যোগ:</span>
+        <button class="btn-sm btn-save" id="btnQuick1M" onclick="quickAddMonths(1)">+১ মাস</button>
+        <button class="btn-sm btn-save" id="btnQuick2M" onclick="quickAddMonths(2)">+২ মাস</button>
+        <input type="number" id="customAddMonths" value="1" oninput="syncFromMonths()" placeholder="মাস" style="width:65px;">
+        <span style="font-size:12px;">মাস =</span>
+        <input type="number" id="customAddAmt" value="500" oninput="syncFromAmount()" placeholder="টাকা" style="width:110px;">
+        <button class="btn-sm btn-indigo" onclick="customAddMoney()">সঞ্চয় যোগ করুন</button>
+      </div>
+
+      <div class="admin-row" style="background:#eef2ff; border-color:#c7d2fe;">
+        <div style="flex:1; min-width:190px;">
+          <label>মাসিক সঞ্চয়ের পরিমাণ (৳) — বাড়ানো যাবে</label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="number" id="editRateInput" style="width:110px;">
+            <button class="btn-sm btn-csv" onclick="increaseRate(100)">+১০০ ৳</button>
+            <button class="btn-sm btn-csv" onclick="increaseRate(500)">+৫০০ ৳</button>
+          </div>
+        </div>
+        <div style="width:160px;">
+          <label>পরবর্তী বছরের হার (৳)</label>
+          <input type="number" id="editNextRateInput">
+        </div>
+        <div style="width:140px;">
+          <label>বর্তমান ক্যাশ (৳)</label>
+          <input type="number" id="editCashInput">
+        </div>
+      </div>
+
+      <div class="admin-row" style="background:#fffbeb; border-color:#fcd34d;">
+        <div style="flex:1; min-width:220px;">
+          <label>অফিশিয়াল নোটিশ এডিট করুন</label>
+          <input type="text" id="editNoticeInput">
+        </div>
+        <div style="align-self:flex-end;">
+          <button class="btn-sm btn-indigo" style="padding:8px 14px;" onclick="saveSettings()">নোটিশ ও সেটিংস সেভ করুন</button>
+        </div>
+      </div>
+
+      <div class="admin-row" style="background:#f0fdfa; border-color:#99f6e4; margin-bottom:0; justify-content:space-between;">
+        <span style="font-size:12px; font-weight:700; color:#115e59;" id="yearRolloverLabel">
+          চলতি সঞ্চয় বছর: ২০২৬ (বছর শেষ হলে অটো নতুন বছর শুরু হবে)
+        </span>
+        <button class="btn-sm btn-teal" onclick="performManualRollover()">বছর সমাপনী ও নতুন বছর শুরু</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="authModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="modalTitle">লগইন</strong>
+        <button onclick="closeAuth()" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="userLoginForm">
+          <label>আপনার নাম নির্বাচন করুন</label>
+          <select id="loginMemberName" style="margin-bottom:10px;"></select>
+          <label>গোপন পিন (PIN)</label>
+          <input type="password" id="userPin" placeholder="আপনার পিন দিন" style="margin-bottom:12px;">
+          <button class="btn-sm btn-save" style="width:100%; padding:10px;" onclick="memberLogin()">সদস্য হিসেবে প্রবেশ করুন</button>
+        </div>
+        <div id="adminLoginForm" style="display:none;">
+          <label>অ্যাডমিন পাসওয়ার্ড</label>
+          <input type="password" id="adminPassword" placeholder="অ্যাডমিন পাসওয়ার্ড দিন" style="margin-bottom:12px;">
+          <button class="btn-sm btn-indigo" style="width:100%; padding:10px;" onclick="adminLogin()">অ্যাডমিন হিসেবে প্রবেশ করুন</button>
+        </div>
+        <p id="loginError" style="color:#e11d48; font-size:12px; font-weight:600; margin:8px 0 0;"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'bandhu_samity_standalone_v2';
+    const INITIAL_DATA = [
+      { serial: 1, name: "মনির", englishName: "Monir", pin: "1111", prevDue: 177000, months: 8, currentSavings: 4000, prevDeposit: 69000, totalDeposit: 73000 },
+      { serial: 2, name: "কাওছার", englishName: "Kawsar", pin: "2222", prevDue: 50000, months: 8, currentSavings: 4000, prevDeposit: 69000, totalDeposit: 73000 },
+      { serial: 3, name: "রাশেদ", englishName: "Rased", pin: "3333", prevDue: 55800, months: 0, currentSavings: 0, prevDeposit: 69000, totalDeposit: 69000 },
+      { serial: 4, name: "কিবরিয়া", englishName: "Kibrea", pin: "4444", prevDue: 20000, months: 6, currentSavings: 3000, prevDeposit: 69000, totalDeposit: 72000 },
+      { serial: 5, name: "আঃ আজিজ", englishName: "Aziz", pin: "5555", prevDue: 10000, months: 7, currentSavings: 3500, prevDeposit: 69000, totalDeposit: 72500 },
+      { serial: 6, name: "সিরাজ", englishName: "Siraj", pin: "6666", prevDue: 10300, months: 2, currentSavings: 1000, prevDeposit: 69000, totalDeposit: 70000 },
+      { serial: 7, name: "ইমরান", englishName: "Imran", pin: "7777", prevDue: 56000, months: 8, currentSavings: 4000, prevDeposit: 69000, totalDeposit: 73000 }
+    ];
+    const DEFAULT_NOTICE = "জানুয়ারি ২০২৭ থেকে ১০০০ টাকা করে সঞ্চয় নেওয়া হবে।";
+    const CASH_HOLDER = "কাওছার";
+    const ADMIN_PIN = "9999";
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.members)) return parsed;
+        }
+      } catch (e) {}
+      return {
+        members: JSON.parse(JSON.stringify(INITIAL_DATA)),
+        noticeText: DEFAULT_NOTICE,
+        cashInHand: 123400,
+        monthlyRate: 500,
+        nextYearMonthlyRate: 1000,
+        activeYear: 2026
+      };
+    }
+
+    const state = loadState();
+    function persistState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    // Auto year-end rollover when calendar year exceeds activeYear
+    function checkAutoRollover() {
+      const nowYear = new Date().getFullYear();
+      if (nowYear > (state.activeYear || 2026)) {
+        executeRollover(nowYear);
+      }
+    }
+
+    function executeRollover(targetYear) {
+      state.members.forEach(m => {
+        m.prevDeposit = m.prevDeposit + m.currentSavings;
+        m.currentSavings = 0;
+        m.months = 0;
+        m.totalDeposit = m.prevDeposit;
+      });
+      state.activeYear = targetYear;
+      if (state.nextYearMonthlyRate > 0) {
+        state.monthlyRate = state.nextYearMonthlyRate;
+      }
+      persistState();
+    }
+
+    checkAutoRollover();
+
+    let activeFilterName = null;
+    let isAdminSession = false;
+
+    const loginSel = document.getElementById('loginMemberName');
+    const editSel = document.getElementById('editMemberSelect');
+    state.members.forEach((m, i) => {
+      loginSel.innerHTML += '<option value="' + m.name + '">' + m.name + ' (' + m.englishName + ')</option>';
+      editSel.innerHTML += '<option value="' + i + '">' + m.name + ' (' + m.englishName + ')</option>';
+    });
+
+    function fmt(n) { return Number(n).toLocaleString('en-IN'); }
+
+    function renderAll() {
+      document.getElementById('dashNotice').innerText = state.noticeText;
+      document.getElementById('editNoticeInput').value = state.noticeText;
+      document.getElementById('editCashInput').value = state.cashInHand;
+      document.getElementById('editRateInput').value = state.monthlyRate;
+      document.getElementById('editNextRateInput').value = state.nextYearMonthlyRate;
+      document.getElementById('btnQuick1M').innerText = '+১ মাস (' + fmt(state.monthlyRate) + ' ৳)';
+      document.getElementById('btnQuick2M').innerText = '+২ মাস (' + fmt(state.monthlyRate * 2) + ' ৳)';
+      document.getElementById('yearRolloverLabel').innerText =
+        'চলতি সঞ্চয় বছর: ' + state.activeYear + ' (পরবর্তী বছর: ' + (state.activeYear + 1) + ' — স্বয়ংক্রিয়ভাবে চালু হবে)';
+      syncFromMonths();
+
+      const list = activeFilterName ? state.members.filter(m => m.name === activeFilterName) : state.members;
+      const tbody = document.getElementById('tableBody');
+      tbody.innerHTML = '';
+      list.forEach((m, idx) => {
+        tbody.innerHTML += '<tr>'
+          + '<td class="mono">' + (idx + 1) + '</td>'
+          + '<td>' + m.name + ' <span style="color:#94a3b8;font-size:12px;">(' + m.englishName + ')</span></td>'
+          + '<td class="mono" style="color:#e11d48;font-weight:700;">' + fmt(m.prevDue) + ' ৳</td>'
+          + '<td class="mono">' + m.months + ' মাস</td>'
+          + '<td class="mono" style="color:#4338ca;font-weight:600;">' + fmt(m.currentSavings) + ' ৳</td>'
+          + '<td class="mono">' + fmt(m.prevDeposit) + ' ৳</td>'
+          + '<td class="mono" style="color:#059669;font-weight:700;">' + fmt(m.totalDeposit) + ' ৳</td>'
+          + '</tr>';
+      });
+
+      const tfoot = document.getElementById('tableFoot');
+      if (list.length > 1) {
+        const sumDue = list.reduce((s, m) => s + m.prevDue, 0);
+        const sumMonths = list.reduce((s, m) => s + m.months, 0);
+        const sumSav = list.reduce((s, m) => s + m.currentSavings, 0);
+        const sumPrev = list.reduce((s, m) => s + m.prevDeposit, 0);
+        const sumTot = list.reduce((s, m) => s + m.totalDeposit, 0);
+        tfoot.innerHTML = '<tr><td>—</td><td>সর্বমোট (' + list.length + ' জন)</td><td class="mono" style="color:#e11d48;">' + fmt(sumDue) + ' ৳</td><td class="mono">' + sumMonths + ' মাস</td><td class="mono" style="color:#4338ca;">' + fmt(sumSav) + ' ৳</td><td class="mono">' + fmt(sumPrev) + ' ৳</td><td class="mono" style="color:#059669;">' + fmt(sumTot) + ' ৳</td></tr>';
+      } else {
+        tfoot.innerHTML = '';
+      }
+
+      const totalDue = state.members.reduce((s, m) => s + m.prevDue, 0);
+      const totalSavings = state.members.reduce((s, m) => s + m.currentSavings, 0);
+      const totalCapital = state.members.reduce((s, m) => s + m.totalDeposit, 0);
+      document.getElementById('summaryCards').innerHTML =
+        '<div class="kpi kpi-rose"><span>সর্বমোট বাকি</span><strong class="mono">' + fmt(totalDue) + ' ৳</strong></div>'
+        + '<div class="kpi kpi-emerald"><span>বর্তমান ক্যাশ (' + CASH_HOLDER + ')</span><strong class="mono">' + fmt(state.cashInHand) + ' ৳</strong></div>'
+        + '<div class="kpi kpi-indigo"><span>চলতি বছরের সঞ্চয় (' + state.activeYear + ' · ' + fmt(state.monthlyRate) + ' ৳/মাস)</span><strong class="mono">' + fmt(totalSavings) + ' ৳</strong></div>'
+        + '<div class="kpi kpi-teal"><span>সর্বমোট মূলধন (সবার মিলে)</span><strong class="mono">' + fmt(totalCapital) + ' ৳</strong></div>';
+
+      document.getElementById('adminControls').style.display = isAdminSession ? 'block' : 'none';
+      document.getElementById('btnLogout').style.display = (isAdminSession || activeFilterName) ? 'inline-block' : 'none';
+      document.getElementById('btnMemberTab').style.display = (isAdminSession || activeFilterName) ? 'none' : 'inline-block';
+      document.getElementById('btnAdminTab').style.display = (isAdminSession || activeFilterName) ? 'none' : 'inline-block';
+    }
+
+    function openAuth(mode) {
+      document.getElementById('loginError').innerText = '';
+      document.getElementById('modalTitle').innerText = mode === 'user' ? 'সদস্যগণ লগইন' : 'অ্যাডমিন লগইন';
+      document.getElementById('userLoginForm').style.display = mode === 'user' ? 'block' : 'none';
+      document.getElementById('adminLoginForm').style.display = mode === 'admin' ? 'block' : 'none';
+      document.getElementById('authModal').style.display = 'flex';
+    }
+    function closeAuth() { document.getElementById('authModal').style.display = 'none'; }
+
+    function memberLogin() {
+      const name = loginSel.value;
+      const pin = document.getElementById('userPin').value.trim();
+      const member = state.members.find(m => m.name === name && m.pin === pin);
+      if (!member) { document.getElementById('loginError').innerText = 'ভুল পিন দিয়েছেন!'; return; }
+      activeFilterName = name;
+      isAdminSession = false;
+      document.getElementById('tableTitle').innerText = name + '-এর হিসাব';
+      closeAuth();
+      renderAll();
+    }
+
+    function adminLogin() {
+      const pass = document.getElementById('adminPassword').value.trim();
+      if (pass !== ADMIN_PIN) { document.getElementById('loginError').innerText = 'ভুল অ্যাডমিন পাসওয়ার্ড!'; return; }
+      activeFilterName = null;
+      isAdminSession = true;
+      document.getElementById('tableTitle').innerText = 'অ্যাডমিন — সকল সদস্যের হিসাব';
+      loadMemberDataForEdit();
+      closeAuth();
+      renderAll();
+    }
+
+    function loadMemberDataForEdit() {
+      const m = state.members[editSel.value];
+      document.getElementById('editDue').value = m.prevDue;
+      document.getElementById('editMonths').value = m.months;
+      document.getElementById('editSavings').value = m.currentSavings;
+    }
+
+    function saveMemberData() {
+      const m = state.members[editSel.value];
+      m.prevDue = Number(document.getElementById('editDue').value) || 0;
+      m.months = Number(document.getElementById('editMonths').value) || 0;
+      m.currentSavings = Number(document.getElementById('editSavings').value) || 0;
+      m.totalDeposit = m.prevDeposit + m.currentSavings;
+      persistState();
+      renderAll();
+    }
+
+    function syncFromMonths() {
+      const m = Math.max(0, Math.round(Number(document.getElementById('customAddMonths').value) || 0));
+      document.getElementById('customAddAmt').value = m * state.monthlyRate;
+    }
+
+    function syncFromAmount() {
+      const amt = Math.max(0, Math.round(Number(document.getElementById('customAddAmt').value) || 0));
+      if (state.monthlyRate > 0) {
+        document.getElementById('customAddMonths').value = Math.floor(amt / state.monthlyRate);
+      }
+    }
+
+    function quickAddMonths(monthsToAdd) {
+      addSavings(monthsToAdd * state.monthlyRate, monthsToAdd);
+    }
+
+    function customAddMoney() {
+      const amt = Math.round(Number(document.getElementById('customAddAmt').value));
+      const mths = Math.max(0, Math.round(Number(document.getElementById('customAddMonths').value) || 0));
+      if (!amt || amt <= 0) return;
+      addSavings(amt, mths);
+    }
+
+    function addSavings(amount, monthsToAdd) {
+      const m = state.members[editSel.value];
+      m.currentSavings += amount;
+      m.months += monthsToAdd;
+      m.totalDeposit = m.prevDeposit + m.currentSavings;
+      state.cashInHand += amount;
+      persistState();
+      loadMemberDataForEdit();
+      renderAll();
+    }
+
+    function increaseRate(delta) {
+      const cur = Math.max(0, Number(document.getElementById('editRateInput').value) || 0);
+      document.getElementById('editRateInput').value = cur + delta;
+    }
+
+    function saveSettings() {
+      const notice = document.getElementById('editNoticeInput').value.trim();
+      const cash = Number(document.getElementById('editCashInput').value);
+      const rate = Number(document.getElementById('editRateInput').value);
+      const nextRate = Number(document.getElementById('editNextRateInput').value);
+      if (notice) state.noticeText = notice;
+      if (!Number.isNaN(cash) && cash >= 0) state.cashInHand = cash;
+      if (!Number.isNaN(rate) && rate >= 0) state.monthlyRate = rate;
+      if (!Number.isNaN(nextRate) && nextRate >= 0) state.nextYearMonthlyRate = nextRate;
+      persistState();
+      renderAll();
+    }
+
+    function performManualRollover() {
+      executeRollover(state.activeYear + 1);
+      loadMemberDataForEdit();
+      renderAll();
+    }
+
+    function logout() {
+      activeFilterName = null;
+      isAdminSession = false;
+      document.getElementById('userPin').value = '';
+      document.getElementById('adminPassword').value = '';
+      document.getElementById('tableTitle').innerText = 'সদস্যদের সঞ্চয় ও বকেয়ার সংক্ষিপ্ত হিসাব';
+      renderAll();
+    }
+
+    function exportCsv() {
+      const rows = [['সিরিয়াল','নাম','পূর্বের বকেয়া','সঞ্চয় মাস','চলতি সঞ্চয়','পূর্বের জমা','সর্বমোট জমা']];
+      state.members.forEach((m, i) => rows.push([i+1, m.name, m.prevDue, m.months, m.currentSavings, m.prevDeposit, m.totalDeposit]));
+      const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = 'bandhu-samity.csv';
+      a.click();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

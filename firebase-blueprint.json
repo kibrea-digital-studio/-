@@ -1,0 +1,318 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized samity administrator record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Verified Google email of the administrator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrative role marker."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "SamitySettings": {
+      "title": "SamitySettings",
+      "description": "Global samity notice, cash-in-hand, and aggregate summary totals.",
+      "type": "object",
+      "properties": {
+        "noticeText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Official samity announcement banner text."
+        },
+        "monthlyRate": {
+          "type": "number",
+          "description": "Standard monthly savings amount in BDT."
+        },
+        "cashInHand": {
+          "type": "number",
+          "description": "Current physical cash held by treasurer in BDT."
+        },
+        "cashHolderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Name of the member holding current cash."
+        },
+        "totalPrevDue": {
+          "type": "number",
+          "description": "Cached aggregate of all members' previous dues."
+        },
+        "totalCurrentSavings": {
+          "type": "number",
+          "description": "Cached aggregate of all members' current year savings."
+        },
+        "totalPrevDeposit": {
+          "type": "number",
+          "description": "Cached aggregate of all members' previous deposits."
+        },
+        "totalCapital": {
+          "type": "number",
+          "description": "Cached aggregate total capital across all members."
+        },
+        "activeYear": {
+          "type": "number",
+          "description": "Active savings calendar year (e.g. 2026)."
+        },
+        "autoRolloverEnabled": {
+          "type": "boolean",
+          "description": "Whether year-end ledger rollover runs automatically when the calendar year advances."
+        },
+        "nextYearMonthlyRate": {
+          "type": "number",
+          "description": "Scheduled monthly savings rate in BDT for the next year."
+        },
+        "addUnpaidToDueOnRollover": {
+          "type": "boolean",
+          "description": "Whether unpaid months (12 - months) are added to previous due during year-end rollover."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who updated settings."
+        }
+      },
+      "required": [
+        "noticeText",
+        "monthlyRate",
+        "cashInHand",
+        "cashHolderName",
+        "totalPrevDue",
+        "totalCurrentSavings",
+        "totalPrevDeposit",
+        "totalCapital",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "SamitySecret": {
+      "title": "SamitySecret",
+      "description": "Admin-only portal PIN configuration.",
+      "type": "object",
+      "properties": {
+        "adminPin": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-@!#]+$",
+          "description": "Portal admin password."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last PIN change."
+        }
+      },
+      "required": ["adminPin", "updatedAt"]
+    },
+    "MemberEmailLink": {
+      "title": "MemberEmailLink",
+      "description": "Allowlist mapping verified Google email addresses to samity membership.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced member document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Linked Google email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["memberId", "email", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Samity member savings ledger record.",
+      "type": "object",
+      "properties": {
+        "serial": {
+          "type": "number",
+          "description": "Display serial number."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Bengali member name."
+        },
+        "englishName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "English display name."
+        },
+        "pin": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[0-9]{4,12}$",
+          "description": "Member portal numeric PIN."
+        },
+        "prevDue": {
+          "type": "number",
+          "description": "Previous due balance in BDT."
+        },
+        "months": {
+          "type": "number",
+          "description": "Number of savings months completed this year."
+        },
+        "currentSavings": {
+          "type": "number",
+          "description": "Current year savings amount in BDT."
+        },
+        "prevDeposit": {
+          "type": "number",
+          "description": "Previous deposited amount in BDT."
+        },
+        "totalDeposit": {
+          "type": "number",
+          "description": "Total deposit (prevDeposit + currentSavings) in BDT."
+        },
+        "linkedEmail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Optional verified Google email linked to this member."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "serial",
+        "name",
+        "englishName",
+        "pin",
+        "prevDue",
+        "months",
+        "currentSavings",
+        "prevDeposit",
+        "totalDeposit",
+        "linkedEmail",
+        "updatedAt"
+      ]
+    },
+    "SavingsTransaction": {
+      "title": "SavingsTransaction",
+      "description": "Audit ledger entry for savings deposits or due adjustments.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Member document ID."
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Member Bengali name."
+        },
+        "linkedEmail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Denormalized member Google email for query security."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["deposit", "due_payment", "adjustment"],
+          "description": "Transaction category."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount in BDT."
+        },
+        "monthsAdded": {
+          "type": "number",
+          "description": "Months added in this transaction."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional Bengali/English remark."
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the recording admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "memberId",
+        "memberName",
+        "linkedEmail",
+        "type",
+        "amount",
+        "monthsAdded",
+        "note",
+        "recordedBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Explicitly authorized samity administrators."
+    },
+    "/samity_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SamitySettings" },
+      "description": "Global samity notice, cash-in-hand, and aggregate summary figures."
+    },
+    "/samity_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/SamitySecret" },
+      "description": "Admin-only secret settings such as portal admin PIN."
+    },
+    "/member_emails/{email}": {
+      "schema": { "$ref": "#/entities/MemberEmailLink" },
+      "description": "Verified member email allowlist for summary access."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Individual member savings and due ledger documents."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/SavingsTransaction" },
+      "description": "Audit log of monthly deposits and balance adjustments."
+    }
+  }
+}

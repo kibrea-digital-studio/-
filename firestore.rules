@@ -1,0 +1,267 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 150 && id.matches('^[a-zA-Z0-9_.@+\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'kibrea123456789@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isRegisteredMemberEmail() {
+      return isVerified() && exists(/databases/$(database)/documents/member_emails/$(request.auth.token.email));
+    }
+
+    // =========================================================================
+    // Validation Blueprints
+    // =========================================================================
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 150
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSamitySettings(data) {
+      return data.keys().hasAll([
+          'noticeText', 'monthlyRate', 'cashInHand', 'cashHolderName',
+          'totalPrevDue', 'totalCurrentSavings', 'totalPrevDeposit', 'totalCapital',
+          'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'noticeText', 'monthlyRate', 'cashInHand', 'cashHolderName',
+          'totalPrevDue', 'totalCurrentSavings', 'totalPrevDeposit', 'totalCapital',
+          'activeYear', 'autoRolloverEnabled', 'nextYearMonthlyRate', 'addUnpaidToDueOnRollover',
+          'updatedAt', 'updatedBy'
+        ])
+        && data.noticeText is string && data.noticeText.size() >= 1 && data.noticeText.size() <= 300
+        && data.monthlyRate is number && data.monthlyRate >= 0 && data.monthlyRate <= 1000000
+        && data.cashInHand is number && data.cashInHand >= 0 && data.cashInHand <= 100000000
+        && data.cashHolderName is string && data.cashHolderName.size() >= 1 && data.cashHolderName.size() <= 60
+        && data.totalPrevDue is number && data.totalPrevDue >= 0 && data.totalPrevDue <= 1000000000
+        && data.totalCurrentSavings is number && data.totalCurrentSavings >= 0 && data.totalCurrentSavings <= 1000000000
+        && data.totalPrevDeposit is number && data.totalPrevDeposit >= 0 && data.totalPrevDeposit <= 1000000000
+        && data.totalCapital is number && data.totalCapital >= 0 && data.totalCapital <= 1000000000
+        && (!('activeYear' in data) || (data.activeYear is number && data.activeYear >= 2020 && data.activeYear <= 2100))
+        && (!('autoRolloverEnabled' in data) || data.autoRolloverEnabled is bool)
+        && (!('nextYearMonthlyRate' in data) || (data.nextYearMonthlyRate is number && data.nextYearMonthlyRate >= 0 && data.nextYearMonthlyRate <= 1000000))
+        && (!('addUnpaidToDueOnRollover' in data) || data.addUnpaidToDueOnRollover is bool)
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidSamitySecret(data) {
+      return data.keys().hasAll(['adminPin', 'updatedAt'])
+        && data.keys().hasOnly(['adminPin', 'updatedAt'])
+        && data.adminPin is string && data.adminPin.size() >= 4 && data.adminPin.size() <= 20
+        && data.adminPin.matches('^[a-zA-Z0-9_\\-@!#]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberEmail(data) {
+      return data.keys().hasAll(['memberId', 'email', 'createdAt'])
+        && data.keys().hasOnly(['memberId', 'email', 'createdAt'])
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 64
+        && data.memberId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 150
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'serial', 'name', 'englishName', 'pin', 'prevDue', 'months',
+          'currentSavings', 'prevDeposit', 'totalDeposit', 'linkedEmail', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'serial', 'name', 'englishName', 'pin', 'prevDue', 'months',
+          'currentSavings', 'prevDeposit', 'totalDeposit', 'linkedEmail', 'updatedAt'
+        ])
+        && data.serial is number && data.serial >= 1 && data.serial <= 500
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.englishName is string && data.englishName.size() >= 1 && data.englishName.size() <= 60
+        && data.pin is string && data.pin.size() >= 4 && data.pin.size() <= 12 && data.pin.matches('^[0-9]{4,12}$')
+        && data.prevDue is number && data.prevDue >= 0 && data.prevDue <= 100000000
+        && data.months is number && data.months >= 0 && data.months <= 120
+        && data.currentSavings is number && data.currentSavings >= 0 && data.currentSavings <= 100000000
+        && data.prevDeposit is number && data.prevDeposit >= 0 && data.prevDeposit <= 100000000
+        && data.totalDeposit is number && data.totalDeposit >= 0 && data.totalDeposit <= 100000000
+        && data.linkedEmail is string && data.linkedEmail.size() <= 150
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'memberId', 'memberName', 'linkedEmail', 'type', 'amount',
+          'monthsAdded', 'note', 'recordedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'memberId', 'memberName', 'linkedEmail', 'type', 'amount',
+          'monthsAdded', 'note', 'recordedBy', 'createdAt'
+        ])
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 64
+        && data.memberId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 60
+        && data.linkedEmail is string && data.linkedEmail.size() <= 150
+        && data.type in ['deposit', 'due_payment', 'adjustment']
+        && data.amount is number && data.amount >= -100000000 && data.amount <= 100000000
+        && data.monthsAdded is number && data.monthsAdded >= -120 && data.monthsAdded <= 120
+        && data.note is string && data.note.size() <= 200
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128
+        && data.recordedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.recordedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (isAdmin() || request.auth.uid == uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(uid) && isBootstrappedAdmin() && uid != request.auth.uid;
+    }
+
+    match /samity_settings/{settingId} {
+      allow get: if isValidId(settingId) && (isAdmin() || isRegisteredMemberEmail());
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && isValidSamitySettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(settingId)
+        && isValidSamitySettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'noticeText', 'monthlyRate', 'cashInHand', 'cashHolderName',
+          'totalPrevDue', 'totalCurrentSavings', 'totalPrevDeposit', 'totalCapital',
+          'activeYear', 'autoRolloverEnabled', 'nextYearMonthlyRate', 'addUnpaidToDueOnRollover',
+          'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /samity_secrets/{secretId} {
+      allow get: if isValidId(secretId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(secretId)
+        && isValidSamitySecret(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(secretId)
+        && isValidSamitySecret(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['adminPin', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /member_emails/{email} {
+      allow get: if isValidEmailId(email) && isVerified() && (isAdmin() || request.auth.token.email == email);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidEmailId(email)
+        && isValidMemberEmail(incoming())
+        && incoming().email == email
+        && incoming().createdAt == request.time
+        && isAdmin()
+        && existsAfter(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow update: if isValidEmailId(email)
+        && isValidMemberEmail(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberId'])
+        && exists(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow delete: if isValidEmailId(email) && isAdmin();
+    }
+
+    match /members/{memberId} {
+      allow get: if isValidId(memberId)
+        && isVerified()
+        && (isAdmin() || existing().linkedEmail == request.auth.token.email);
+      allow list: if isBootstrappedAdmin()
+        || (isVerified() && existing().linkedEmail == request.auth.token.email);
+      allow create: if isValidId(memberId)
+        && isValidMember(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(memberId)
+        && isValidMember(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().serial == existing().serial
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'englishName', 'pin', 'prevDue', 'months',
+            'currentSavings', 'prevDeposit', 'totalDeposit', 'linkedEmail', 'updatedAt'
+          ]))
+          ||
+          (isVerified()
+            && existing().linkedEmail == request.auth.token.email
+            && incoming().linkedEmail == existing().linkedEmail
+            && incoming().diff(existing()).affectedKeys().hasOnly(['pin', 'updatedAt']))
+        );
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId)
+        && isVerified()
+        && (isAdmin() || existing().linkedEmail == request.auth.token.email);
+      allow list: if isBootstrappedAdmin()
+        || (isVerified() && existing().linkedEmail == request.auth.token.email);
+      allow create: if isValidId(txId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin()
+        && existsAfter(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow update: if false;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+  }
+}
