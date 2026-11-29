@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
-import { Eye, EyeOff, Lock, LogIn, LogOut, ShieldCheck, UserCheck, X } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Lock,
+  LogIn,
+  LogOut,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import type { ActivePortalSession, Member } from '../types/samity';
 
 interface AuthModalProps {
@@ -73,7 +82,7 @@ export function AuthModal({
   const handleAdminLogin = (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!isAdmin) {
+    if (firebaseUser && !isAdmin) {
       setErrorMsg('এই Google অ্যাকাউন্টটি অ্যাডমিন হিসেবে অনুমোদিত নয়।');
       return;
     }
@@ -84,6 +93,8 @@ export function AuthModal({
     onEnterSession({ mode: 'admin' });
     onClose();
   };
+
+  const isSignedInBlockedMember = Boolean(firebaseUser && !isAdmin && isUnlinkedUser);
 
   return (
     <div
@@ -139,35 +150,16 @@ export function AuthModal({
             </button>
           </div>
 
-          {!firebaseUser ? (
-            <div className="space-y-3">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {mode === 'admin'
-                  ? 'অ্যাডমিন হিসেবে হিসাব সম্পাদনা ও ক্লাউড সিঙ্ক করতে প্রথমে আপনার Google অ্যাকাউন্ট দিয়ে সাইন-ইন করুন।'
-                  : 'আপনার ব্যক্তিগত হিসাব দেখতে Google অ্যাকাউন্ট দিয়ে সংযুক্ত হোন।'}
-              </p>
-              {authError && (
-                <p className="text-xs font-semibold text-rose-600">{authError}</p>
-              )}
-              <button
-                type="button"
-                onClick={() => void onSignInGoogle()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-indigo-700 to-emerald-700 hover:from-indigo-800 hover:to-emerald-800 rounded-lg cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" />
-                Google অ্যাকাউন্ট দিয়ে সাইন-ইন করুন
-              </button>
-            </div>
-          ) : loadingData ? (
+          {firebaseUser && loadingData ? (
             <div className="py-6 text-center text-xs text-slate-600">
               সদস্যদের ডেটা লোড হচ্ছে...
             </div>
-          ) : !isAdmin && isUnlinkedUser ? (
+          ) : isSignedInBlockedMember && mode === 'user' ? (
             <div className="space-y-3">
               <div className="flex items-start gap-2.5 text-xs text-slate-700">
                 <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p>
-                  <span className="font-mono font-semibold">{firebaseUser.email}</span> এখনো সদস্য তালিকায় লিংক করা হয়নি। অ্যাডমিনকে আপনার ইমেইলটি লিংক করতে বলুন।
+                  <span className="font-mono font-semibold">{firebaseUser?.email}</span> এখনো সদস্য তালিকায় লিংক করা হয়নি। অ্যাডমিনকে আপনার ইমেইলটি লিংক করতে বলুন অথবা সাইন-আউট করে পিন দিয়ে প্রবেশ করুন।
                 </p>
               </div>
               <button
@@ -176,21 +168,25 @@ export function AuthModal({
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                অন্য অ্যাকাউন্ট ব্যবহার করুন
+                Google সাইন-আউট করুন
               </button>
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
-                <span className="font-mono text-slate-700 truncate">{firebaseUser.email}</span>
-                <button
-                  type="button"
-                  onClick={() => void onSignOutGoogle()}
-                  className="text-rose-600 font-semibold hover:underline shrink-0 ml-2 cursor-pointer"
-                >
-                  সাইন-আউট
-                </button>
-              </div>
+              {firebaseUser && (
+                <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
+                  <span className="font-mono text-emerald-700 font-semibold truncate">
+                    ক্লাউড সংযুক্ত: {firebaseUser.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void onSignOutGoogle()}
+                    className="text-rose-600 font-semibold hover:underline shrink-0 ml-2 cursor-pointer"
+                  >
+                    সাইন-আউট
+                  </button>
+                </div>
+              )}
 
               {mode === 'user' ? (
                 <form onSubmit={handleMemberLogin} className="space-y-3">
@@ -259,7 +255,7 @@ export function AuthModal({
                         type={showPin ? 'text' : 'password'}
                         value={adminPassword}
                         onChange={(e) => setAdminPassword(e.target.value)}
-                        placeholder="অ্যাডমিন পাসওয়ার্ড দিন"
+                        placeholder="অ্যাডমিন পাসওয়ার্ড দিন (ডিফল্ট: 9999)"
                         required
                         className="w-full pl-3 pr-10 py-2 text-sm font-mono border border-slate-200 rounded-lg"
                       />
@@ -283,7 +279,7 @@ export function AuthModal({
                     অ্যাডমিন হিসেবে প্রবেশ করুন
                   </button>
 
-                  {isAdmin && (
+                  {firebaseUser && isAdmin && (
                     <button
                       type="button"
                       onClick={() => {
@@ -296,6 +292,24 @@ export function AuthModal({
                     </button>
                   )}
                 </form>
+              )}
+
+              {!firebaseUser && (
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => void onSignInGoogle()}
+                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5 text-indigo-700" />
+                    Google ক্লাউড সিঙ্ক চালু করুন (ঐচ্ছিক)
+                  </button>
+                  {authError && (
+                    <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-relaxed">
+                      {authError} (উপরে পিন/পাসওয়ার্ড দিয়ে সরাসরি প্রবেশ করতে পারবেন।)
+                    </p>
+                  )}
+                </div>
               )}
             </>
           )}

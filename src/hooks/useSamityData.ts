@@ -105,6 +105,67 @@ function normalizeSettings(raw: SamitySettings): SamitySettings {
   };
 }
 
+const LOCAL_LEDGER_KEY = 'bandhu_samity_local_ledger_v1';
+
+interface LocalLedgerState {
+  members: Member[];
+  settings: SamitySettings;
+  transactions: SavingsTransaction[];
+  adminPin: string;
+}
+
+function createDefaultLocalState(): LocalLedgerState {
+  const defaultMembers: Member[] = INITIAL_MEMBERS.map((m) => ({ ...m }));
+  const aggregates = computeSettingsAggregates(defaultMembers);
+  return {
+    members: defaultMembers,
+    settings: {
+      noticeText: INITIAL_NOTICE,
+      monthlyRate: INITIAL_MONTHLY_RATE,
+      cashInHand: INITIAL_CASH_IN_HAND,
+      cashHolderName: INITIAL_CASH_HOLDER,
+      activeYear: INITIAL_ACTIVE_YEAR,
+      autoRolloverEnabled: true,
+      nextYearMonthlyRate: INITIAL_NEXT_YEAR_RATE,
+      addUnpaidToDueOnRollover: false,
+      ...aggregates,
+      updatedBy: 'local_admin',
+    },
+    transactions: [],
+    adminPin: INITIAL_ADMIN_PIN,
+  };
+}
+
+function readLocalState(): LocalLedgerState {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LEDGER_KEY);
+    if (!raw) return createDefaultLocalState();
+    const parsed = JSON.parse(raw) as Partial<LocalLedgerState>;
+    if (!Array.isArray(parsed.members) || !parsed.settings) {
+      return createDefaultLocalState();
+    }
+    return {
+      members: parsed.members,
+      settings: normalizeSettings(parsed.settings),
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      adminPin:
+        typeof parsed.adminPin === 'string' && parsed.adminPin.length >= 4
+          ? parsed.adminPin
+          : INITIAL_ADMIN_PIN,
+    };
+  } catch {
+    return createDefaultLocalState();
+  }
+}
+
+function writeLocalState(next: LocalLedgerState) {
+  try {
+    window.localStorage.setItem(LOCAL_LEDGER_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function useSamityData() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -121,6 +182,7 @@ export function useSamityData() {
   const [settings, setSettings] = useState<SamitySettings | null>(null);
   const [adminPin, setAdminPin] = useState<string>(INITIAL_ADMIN_PIN);
   const [transactions, setTransactions] = useState<SavingsTransaction[]>([]);
+  const [localState, setLocalState] = useState<LocalLedgerState>(() => readLocalState());
   const [autoRolloverEvent, setAutoRolloverEvent] = useState<AutoRolloverEvent | null>(null);
   const autoRolloverAttemptedYearRef = useRef<number | null>(null);
 
@@ -492,12 +554,18 @@ export function useSamityData() {
     await signOut(auth);
   }, []);
 
+  const isLocalMode = !firebaseUser;
+  const activeMembers = isLocalMode ? localState.members : members;
+  const activeSettings = isLocalMode ? localState.settings : settings;
+  const activeAdminPin = isLocalMode ? localState.adminPin : adminPin;
+  const activeTransactions = isLocalMode ? localState.transactions : transactions;
+
   const updateMemberLedger = useCallback(
     async (input: MemberUpdateInput): Promise<MutationSyncPayload> => {
-      if (!firebaseUser || !isAdmin) {
+      if (firebaseUser && !isAdmin) {
         throw new Error('শুধুমাত্র অ্যাডমিন এই তথ্য পরিবর্তন করতে পারবেন।');
       }
-      const existingMember = members.find((m) => m.id === input.memberId);
+      const existingMember = activeMembers.find((m) => m.id === input.memberId);
       if (!existingMember) {
         throw new Error('সদস্য খুঁজে পাওয়া যায়নি।');
       }
@@ -520,6 +588,84 @@ export function useSamityData() {
         throw new Error('সঠিক Google ইমেইল ঠিকানা লিখুন।');
       }
       const cleanNote = input.note.trim().slice(0, LIMITS.NOTE_MAX);
+
+      const nextMembers = activeMembers.map((m) =>
+        m.id === existingMember.id
+          ? {
+              ...m,
+              prevDue,
+              months,
+              currentSavings,
+              prevDeposit,
+              totalDeposit,
+              pin: cleanPin,
+              linkedEmail: cleanEmail,
+            }
+          : m,
+      );
+      const aggregates = computeSettingsAggregates(nextMembers);
+
+      const actorId = firebaseUser?.uid || 'local_admin';
+      const baseSettings: SamitySettings = activeSettings ?? {
+        noticeText: INITIAL_NOTICE,
+        monthlyRate: INITIAL_MONTHLY_RATE,
+        cashInHand: INITIAL_CASH_IN_HAND,
+        cashHolderName: INITIAL_CASH_HOLDER,
+        activeYear: INITIAL_ACTIVE_YEAR,
+        autoRolloverEnabled: true,
+        nextYearMonthlyRate: INITIAL_NEXT_YEAR_RATE,
+        addUnpaidToDueOnRollover: false,
+        ...aggregates,
+        updatedBy: actorId,
+      };
+
+      const nextCash = Math.max(
+        0,
+        Math.min(LIMITS.MAX_AMOUNT, Math.round(baseSettings.cashInHand + (input.cashDelta || 0))),
+      );
+
+      const nextSettings: SamitySettings = {
+        ...baseSettings,
+        ...aggregates,
+        cashInHand: nextCash,
+        updatedBy: actorId,
+      };
+
+      const txId = `tx_${Date.now()}_${existingMember.id}`;
+      let nextTransactions = activeTransactions;
+      const newTxItem: SavingsTransaction | null = input.recordLog
+        ? {
+            id: txId,
+            memberId: existingMember.id,
+            memberName: existingMember.name,
+            linkedEmail: cleanEmail,
+            type: input.txType,
+            amount: Math.round(input.txAmount),
+            monthsAdded: Math.round(input.monthsAdded),
+            note: cleanNote || 'অ্যাডমিন কর্তৃক হিসাব হালনাগাদ',
+            recordedBy: actorId,
+          }
+        : null;
+
+      if (newTxItem) {
+        nextTransactions = [newTxItem, ...activeTransactions];
+      }
+
+      if (!firebaseUser) {
+        const nextLocal: LocalLedgerState = {
+          ...localState,
+          members: nextMembers,
+          settings: nextSettings,
+          transactions: nextTransactions,
+        };
+        setLocalState(nextLocal);
+        writeLocalState(nextLocal);
+        return {
+          members: nextMembers,
+          settings: nextSettings,
+          transactions: nextTransactions,
+        };
+      }
 
       const batch = writeBatch(db);
       const memberRef = doc(db, 'members', existingMember.id);
@@ -552,47 +698,6 @@ export function useSamityData() {
         }
       }
 
-      const nextMembers = members.map((m) =>
-        m.id === existingMember.id
-          ? {
-              ...m,
-              prevDue,
-              months,
-              currentSavings,
-              prevDeposit,
-              totalDeposit,
-              pin: cleanPin,
-              linkedEmail: cleanEmail,
-            }
-          : m,
-      );
-      const aggregates = computeSettingsAggregates(nextMembers);
-
-      const baseSettings: SamitySettings = settings ?? {
-        noticeText: INITIAL_NOTICE,
-        monthlyRate: INITIAL_MONTHLY_RATE,
-        cashInHand: INITIAL_CASH_IN_HAND,
-        cashHolderName: INITIAL_CASH_HOLDER,
-        activeYear: INITIAL_ACTIVE_YEAR,
-        autoRolloverEnabled: true,
-        nextYearMonthlyRate: INITIAL_NEXT_YEAR_RATE,
-        addUnpaidToDueOnRollover: false,
-        ...aggregates,
-        updatedBy: firebaseUser.uid,
-      };
-
-      const nextCash = Math.max(
-        0,
-        Math.min(LIMITS.MAX_AMOUNT, Math.round(baseSettings.cashInHand + (input.cashDelta || 0))),
-      );
-
-      const nextSettings: SamitySettings = {
-        ...baseSettings,
-        ...aggregates,
-        cashInHand: nextCash,
-        updatedBy: firebaseUser.uid,
-      };
-
       const settingsRef = doc(db, 'samity_settings', 'main');
       if (settings) {
         batch.update(settingsRef, {
@@ -617,35 +722,18 @@ export function useSamityData() {
         });
       }
 
-      let nextTransactions = transactions;
-      if (input.recordLog) {
-        const txId = `tx_${Date.now()}_${existingMember.id}`;
-        const txRecord = {
-          memberId: existingMember.id,
-          memberName: existingMember.name,
-          linkedEmail: cleanEmail,
-          type: input.txType,
-          amount: Math.round(input.txAmount),
-          monthsAdded: Math.round(input.monthsAdded),
-          note: cleanNote || 'অ্যাডমিন কর্তৃক হিসাব হালনাগাদ',
+      if (newTxItem) {
+        batch.set(doc(db, 'transactions', txId), {
+          memberId: newTxItem.memberId,
+          memberName: newTxItem.memberName,
+          linkedEmail: newTxItem.linkedEmail,
+          type: newTxItem.type,
+          amount: newTxItem.amount,
+          monthsAdded: newTxItem.monthsAdded,
+          note: newTxItem.note,
           recordedBy: firebaseUser.uid,
           createdAt: serverTimestamp(),
-        };
-        batch.set(doc(db, 'transactions', txId), txRecord);
-        nextTransactions = [
-          {
-            id: txId,
-            memberId: txRecord.memberId,
-            memberName: txRecord.memberName,
-            linkedEmail: txRecord.linkedEmail,
-            type: txRecord.type,
-            amount: txRecord.amount,
-            monthsAdded: txRecord.monthsAdded,
-            note: txRecord.note,
-            recordedBy: txRecord.recordedBy,
-          },
-          ...transactions,
-        ];
+        });
       }
 
       try {
@@ -660,12 +748,12 @@ export function useSamityData() {
         transactions: nextTransactions,
       };
     },
-    [firebaseUser, isAdmin, members, settings, transactions],
+    [firebaseUser, isAdmin, activeMembers, activeSettings, activeTransactions, settings, localState],
   );
 
   const updateSamitySettings = useCallback(
     async (input: SettingsUpdateInput): Promise<MutationSyncPayload> => {
-      if (!firebaseUser || !isAdmin) {
+      if (firebaseUser && !isAdmin) {
         throw new Error('শুধুমাত্র অ্যাডমিন সেটিংস পরিবর্তন করতে পারবেন।');
       }
 
@@ -685,47 +773,24 @@ export function useSamityData() {
         LIMITS.MIN_YEAR,
         Math.min(
           LIMITS.MAX_YEAR,
-          Math.round(input.activeYear ?? settings?.activeYear ?? INITIAL_ACTIVE_YEAR),
+          Math.round(input.activeYear ?? activeSettings?.activeYear ?? INITIAL_ACTIVE_YEAR),
         ),
       );
       const autoRolloverEnabled =
-        input.autoRolloverEnabled ?? settings?.autoRolloverEnabled ?? true;
+        input.autoRolloverEnabled ?? activeSettings?.autoRolloverEnabled ?? true;
       const nextYearMonthlyRate = Math.max(
         0,
         Math.min(
           1_000_000,
           Math.round(
-            input.nextYearMonthlyRate ?? settings?.nextYearMonthlyRate ?? monthlyRate,
+            input.nextYearMonthlyRate ?? activeSettings?.nextYearMonthlyRate ?? monthlyRate,
           ),
         ),
       );
       const addUnpaidToDueOnRollover =
-        input.addUnpaidToDueOnRollover ?? settings?.addUnpaidToDueOnRollover ?? false;
+        input.addUnpaidToDueOnRollover ?? activeSettings?.addUnpaidToDueOnRollover ?? false;
 
-      const batch = writeBatch(db);
-      const aggregates = computeSettingsAggregates(members);
-
-      const settingsRef = doc(db, 'samity_settings', 'main');
-      const payload = {
-        noticeText,
-        monthlyRate,
-        cashInHand,
-        cashHolderName,
-        activeYear,
-        autoRolloverEnabled,
-        nextYearMonthlyRate,
-        addUnpaidToDueOnRollover,
-        ...aggregates,
-        updatedAt: serverTimestamp(),
-        updatedBy: firebaseUser.uid,
-      };
-
-      if (settings) {
-        batch.update(settingsRef, payload);
-      } else {
-        batch.set(settingsRef, payload);
-      }
-
+      let validatedNewAdminPin: string | undefined;
       if (input.newAdminPin && input.newAdminPin.trim()) {
         const cleanAdminPin = input.newAdminPin.trim();
         if (
@@ -735,18 +800,11 @@ export function useSamityData() {
         ) {
           throw new Error('অ্যাডমিন পাসওয়ার্ড ৪ থেকে ২০ অক্ষরের হতে হবে।');
         }
-        batch.set(doc(db, 'samity_secrets', 'admin_pin'), {
-          adminPin: cleanAdminPin,
-          updatedAt: serverTimestamp(),
-        });
+        validatedNewAdminPin = cleanAdminPin;
       }
 
-      try {
-        await batch.commit();
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, 'samity_settings/main');
-      }
-
+      const aggregates = computeSettingsAggregates(activeMembers);
+      const actorId = firebaseUser?.uid || 'local_admin';
       const nextSettings: SamitySettings = {
         noticeText,
         monthlyRate,
@@ -757,28 +815,71 @@ export function useSamityData() {
         nextYearMonthlyRate,
         addUnpaidToDueOnRollover,
         ...aggregates,
+        updatedBy: actorId,
+      };
+
+      if (!firebaseUser) {
+        const nextLocal: LocalLedgerState = {
+          ...localState,
+          settings: nextSettings,
+          adminPin: validatedNewAdminPin || localState.adminPin,
+        };
+        setLocalState(nextLocal);
+        writeLocalState(nextLocal);
+        return {
+          members: activeMembers,
+          settings: nextSettings,
+          transactions: activeTransactions,
+        };
+      }
+
+      const batch = writeBatch(db);
+      const settingsRef = doc(db, 'samity_settings', 'main');
+      const payload = {
+        ...nextSettings,
+        updatedAt: serverTimestamp(),
         updatedBy: firebaseUser.uid,
       };
 
+      if (settings) {
+        batch.update(settingsRef, payload);
+      } else {
+        batch.set(settingsRef, payload);
+      }
+
+      if (validatedNewAdminPin) {
+        batch.set(doc(db, 'samity_secrets', 'admin_pin'), {
+          adminPin: validatedNewAdminPin,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, 'samity_settings/main');
+      }
+
       return {
-        members,
+        members: activeMembers,
         settings: nextSettings,
-        transactions,
+        transactions: activeTransactions,
       };
     },
-    [firebaseUser, isAdmin, members, settings, transactions],
+    [firebaseUser, isAdmin, activeMembers, activeSettings, activeTransactions, settings, localState],
   );
 
   const performYearRollover = useCallback(
     async (input: YearRolloverInput): Promise<AutoRolloverEvent> => {
-      if (!firebaseUser || !isAdmin) {
+      if (firebaseUser && !isAdmin) {
         throw new Error('শুধুমাত্র অ্যাডমিন বার্ষিক হিসাব সমাপনী সম্পন্ন করতে পারবেন।');
       }
-      if (members.length === 0) {
+      if (activeMembers.length === 0) {
         throw new Error('সদস্যদের তথ্য লোড হয়নি।');
       }
 
-      const baseSettings = settings ?? {
+      const actorId = firebaseUser?.uid || 'local_admin';
+      const baseSettings = activeSettings ?? {
         noticeText: INITIAL_NOTICE,
         monthlyRate: INITIAL_MONTHLY_RATE,
         cashInHand: INITIAL_CASH_IN_HAND,
@@ -787,8 +888,8 @@ export function useSamityData() {
         autoRolloverEnabled: true,
         nextYearMonthlyRate: INITIAL_NEXT_YEAR_RATE,
         addUnpaidToDueOnRollover: false,
-        ...computeSettingsAggregates(members),
-        updatedBy: firebaseUser.uid,
+        ...computeSettingsAggregates(activeMembers),
+        updatedBy: actorId,
       };
 
       const fromYear = baseSettings.activeYear ?? INITIAL_ACTIVE_YEAR;
@@ -806,25 +907,15 @@ export function useSamityData() {
         Math.min(1_000_000, Math.round(input.nextMonthlyRate)),
       );
 
-      const batch = writeBatch(db);
       const stamp = Date.now();
       const createdTx: SavingsTransaction[] = [];
 
-      const nextMembers: Member[] = members.map((m, idx) => {
+      const nextMembers: Member[] = activeMembers.map((m, idx) => {
         const unpaidMonths = Math.max(0, 12 - m.months);
         const unpaidDueAdded = input.addUnpaidToDue ? unpaidMonths * closingMonthlyRate : 0;
         const nextPrevDue = Math.min(LIMITS.MAX_AMOUNT, m.prevDue + unpaidDueAdded);
         const nextPrevDeposit = Math.min(LIMITS.MAX_AMOUNT, m.prevDeposit + m.currentSavings);
         const nextTotalDeposit = Math.min(LIMITS.MAX_AMOUNT, nextPrevDeposit);
-
-        batch.update(doc(db, 'members', m.id), {
-          prevDue: nextPrevDue,
-          months: 0,
-          currentSavings: 0,
-          prevDeposit: nextPrevDeposit,
-          totalDeposit: nextTotalDeposit,
-          updatedAt: serverTimestamp(),
-        });
 
         const txId = `tx_rollover_${stamp}_${idx}_${m.id}`;
         const noteText =
@@ -832,28 +923,16 @@ export function useSamityData() {
             ? `${fromYear} সমাপনী -> ${toYear}: জমা +${m.currentSavings} ৳, বকেয়া +${unpaidDueAdded} ৳`
             : `${fromYear} সমাপনী -> ${toYear}: সঞ্চয় ${m.currentSavings} ৳ স্থায়ী জমায় যুক্ত`;
 
-        const txRecord = {
+        createdTx.push({
+          id: txId,
           memberId: m.id,
           memberName: m.name,
           linkedEmail: m.linkedEmail || '',
-          type: 'adjustment' as const,
+          type: 'adjustment',
           amount: m.currentSavings,
           monthsAdded: -m.months,
           note: noteText.slice(0, LIMITS.NOTE_MAX),
-          recordedBy: firebaseUser.uid,
-          createdAt: serverTimestamp(),
-        };
-        batch.set(doc(db, 'transactions', txId), txRecord);
-        createdTx.push({
-          id: txId,
-          memberId: txRecord.memberId,
-          memberName: txRecord.memberName,
-          linkedEmail: txRecord.linkedEmail,
-          type: txRecord.type,
-          amount: txRecord.amount,
-          monthsAdded: txRecord.monthsAdded,
-          note: txRecord.note,
-          recordedBy: txRecord.recordedBy,
+          recordedBy: actorId,
         });
 
         return {
@@ -872,7 +951,7 @@ export function useSamityData() {
         LIMITS.NOTICE_MAX,
       );
 
-      const baseSettingsValues = {
+      const nextSettings: SamitySettings = {
         noticeText: nextNotice,
         monthlyRate: effectiveNextRate,
         cashInHand: baseSettings.cashInHand,
@@ -882,12 +961,59 @@ export function useSamityData() {
         nextYearMonthlyRate: effectiveNextRate,
         addUnpaidToDueOnRollover: input.addUnpaidToDue,
         ...nextAggregates,
-        updatedBy: firebaseUser.uid,
+        updatedBy: actorId,
       };
 
+      const nextTransactions = [...createdTx, ...activeTransactions];
+
+      if (!firebaseUser) {
+        const nextLocal: LocalLedgerState = {
+          ...localState,
+          members: nextMembers,
+          settings: nextSettings,
+          transactions: nextTransactions,
+        };
+        setLocalState(nextLocal);
+        writeLocalState(nextLocal);
+        return {
+          fromYear,
+          toYear,
+          members: nextMembers,
+          settings: nextSettings,
+          transactions: nextTransactions,
+        };
+      }
+
+      const batch = writeBatch(db);
+      nextMembers.forEach((m) => {
+        batch.update(doc(db, 'members', m.id), {
+          prevDue: m.prevDue,
+          months: 0,
+          currentSavings: 0,
+          prevDeposit: m.prevDeposit,
+          totalDeposit: m.totalDeposit,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      createdTx.forEach((tx) => {
+        batch.set(doc(db, 'transactions', tx.id), {
+          memberId: tx.memberId,
+          memberName: tx.memberName,
+          linkedEmail: tx.linkedEmail,
+          type: tx.type,
+          amount: tx.amount,
+          monthsAdded: tx.monthsAdded,
+          note: tx.note,
+          recordedBy: firebaseUser.uid,
+          createdAt: serverTimestamp(),
+        });
+      });
+
       const settingsPayload = {
-        ...baseSettingsValues,
+        ...nextSettings,
         updatedAt: serverTimestamp(),
+        updatedBy: firebaseUser.uid,
       };
 
       const settingsRef = doc(db, 'samity_settings', 'main');
@@ -903,28 +1029,29 @@ export function useSamityData() {
         handleFirestoreError(error, OperationType.WRITE, 'samity_settings/rollover');
       }
 
-      const nextSettings: SamitySettings = baseSettingsValues;
-
       return {
         fromYear,
         toYear,
         members: nextMembers,
         settings: nextSettings,
-        transactions: [...createdTx, ...transactions],
+        transactions: nextTransactions,
       };
     },
-    [firebaseUser, isAdmin, members, settings, transactions],
+    [firebaseUser, isAdmin, activeMembers, activeSettings, activeTransactions, settings, localState],
   );
 
-  // Automatic year-end rollover trigger when a new calendar year begins
+  // Automatic year-end rollover trigger when a new calendar year begins (both Cloud & Local modes)
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isAdmin || !settings || members.length === 0) {
+    if (!authReady || !activeSettings || activeMembers.length === 0) {
+      return;
+    }
+    if (firebaseUser && !isAdmin) {
       return;
     }
     const currentYear = new Date().getFullYear();
-    const activeYear = settings.activeYear ?? INITIAL_ACTIVE_YEAR;
+    const activeYear = activeSettings.activeYear ?? INITIAL_ACTIVE_YEAR;
     if (
-      settings.autoRolloverEnabled === false ||
+      activeSettings.autoRolloverEnabled === false ||
       currentYear <= activeYear ||
       autoRolloverAttemptedYearRef.current === currentYear
     ) {
@@ -932,8 +1059,8 @@ export function useSamityData() {
     }
 
     autoRolloverAttemptedYearRef.current = currentYear;
-    const nextRate = settings.nextYearMonthlyRate ?? settings.monthlyRate;
-    const addUnpaid = settings.addUnpaidToDueOnRollover ?? false;
+    const nextRate = activeSettings.nextYearMonthlyRate ?? activeSettings.monthlyRate;
+    const addUnpaid = activeSettings.addUnpaidToDueOnRollover ?? false;
 
     void performYearRollover({
       targetYear: currentYear,
@@ -946,47 +1073,69 @@ export function useSamityData() {
       .catch(() => {
         // Admin can still manually trigger rollover from AdminPanel if needed
       });
-  }, [authReady, firebaseUser, isAdmin, settings, members, performYearRollover]);
+  }, [authReady, firebaseUser, isAdmin, activeSettings, activeMembers, performYearRollover]);
 
-  const updateOwnPin = useCallback(async (memberId: string, newPin: string) => {
-    const cleanPin = newPin.trim();
-    if (!LIMITS.PIN_REGEX.test(cleanPin)) {
-      throw new Error('পিন অবশ্যই ৪ থেকে ১২ ডিজিটের সংখ্যা হতে হবে।');
-    }
-    try {
-      await updateDoc(doc(db, 'members', memberId), {
-        pin: cleanPin,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `members/${memberId}`);
-    }
-  }, []);
+  const updateOwnPin = useCallback(
+    async (memberId: string, newPin: string) => {
+      const cleanPin = newPin.trim();
+      if (!LIMITS.PIN_REGEX.test(cleanPin)) {
+        throw new Error('পিন অবশ্যই ৪ থেকে ১২ ডিজিটের সংখ্যা হতে হবে।');
+      }
+      if (!firebaseUser) {
+        const nextMembers = localState.members.map((m) =>
+          m.id === memberId ? { ...m, pin: cleanPin } : m,
+        );
+        const nextLocal: LocalLedgerState = { ...localState, members: nextMembers };
+        setLocalState(nextLocal);
+        writeLocalState(nextLocal);
+        return;
+      }
+      try {
+        await updateDoc(doc(db, 'members', memberId), {
+          pin: cleanPin,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `members/${memberId}`);
+      }
+    },
+    [firebaseUser, localState],
+  );
 
   const deleteTransaction = useCallback(
     async (txId: string) => {
-      if (!isAdmin) return;
+      if (firebaseUser && !isAdmin) return;
+      if (!firebaseUser) {
+        const nextLocal: LocalLedgerState = {
+          ...localState,
+          transactions: localState.transactions.filter((t) => t.id !== txId),
+        };
+        setLocalState(nextLocal);
+        writeLocalState(nextLocal);
+        return;
+      }
       try {
         await deleteDoc(doc(db, 'transactions', txId));
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `transactions/${txId}`);
       }
     },
-    [isAdmin],
+    [firebaseUser, isAdmin, localState],
   );
 
   return {
     firebaseUser,
     authReady,
     isAdmin,
+    isLocalMode,
     isUnlinkedUser,
     loadingData,
     authError,
     sheetsAccessToken,
-    members,
-    settings,
-    adminPin,
-    transactions,
+    members: activeMembers,
+    settings: activeSettings,
+    adminPin: activeAdminPin,
+    transactions: activeTransactions,
     signInWithGoogle,
     authorizeGoogleSheets,
     clearSheetsToken,

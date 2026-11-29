@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, LogOut, Megaphone, X } from 'lucide-react';
 import { AdminPanel, type SheetSyncOutcome } from './components/AdminPanel';
 import { AuthModal } from './components/AuthModal';
@@ -123,11 +123,13 @@ function SamityPortalApp() {
     }
   }, []);
 
+  const prevFirebaseUserRef = useRef(firebaseUser);
   useEffect(() => {
-    if (!firebaseUser) {
+    if (prevFirebaseUserRef.current && !firebaseUser) {
       setSession(null);
       setActiveTab('ledger');
     }
+    prevFirebaseUserRef.current = firebaseUser;
   }, [firebaseUser]);
 
   useEffect(() => {
@@ -212,11 +214,11 @@ function SamityPortalApp() {
     [performYearRollover, syncPayloadToSheet],
   );
 
-  // Public overview uses non-sensitive seed snapshot until live Firestore data loads
+  // Overview uses live members in local/admin mode, or non-sensitive seed snapshot for unlinked Google sessions
   const overviewMembers: Member[] = useMemo(() => {
-    if (members.length > 0 && isAdmin) return members;
+    if (members.length > 0 && (!firebaseUser || isAdmin)) return members;
     return INITIAL_MEMBERS.map((m) => ({ ...m, pin: '', linkedEmail: '' }));
-  }, [members, isAdmin]);
+  }, [members, firebaseUser, isAdmin]);
 
   const resolvedSettings: SamitySettings = useMemo(() => {
     if (settings) return settings;
@@ -234,7 +236,7 @@ function SamityPortalApp() {
     };
   }, [settings, overviewMembers, firebaseUser]);
 
-  const isAdminView = Boolean(session?.mode === 'admin' && isAdmin);
+  const isAdminView = Boolean(session?.mode === 'admin' && (!firebaseUser || isAdmin));
   const isPublicOverview = !session;
 
   const visibleMembers = useMemo(() => {
@@ -467,10 +469,10 @@ function SamityPortalApp() {
           />
         )}
 
-        {activeTab === 'profile' && session && firebaseUser && (
+        {activeTab === 'profile' && session && (
           <ProfileView
-            userEmail={firebaseUser.email || ''}
-            isAdmin={isAdmin}
+            userEmail={firebaseUser?.email || 'ডিভাইস লোকাল মোড'}
+            isAdmin={isAdminView}
             linkedMember={linkedMemberForProfile}
             onUpdateOwnPin={updateOwnPin}
             onNotify={notify}
